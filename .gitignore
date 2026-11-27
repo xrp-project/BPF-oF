@@ -1,0 +1,4 @@
+# Kernel packages built by provisioning/scripts/build_install_kernel.py land
+# next to the linux submodule.
+/linux-*
+/linux_*
