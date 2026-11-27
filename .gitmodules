@@ -1,0 +1,12 @@
+[submodule "linux"]
+	path = linux
+	url = https://github.com/xrp-project/linux.git
+	shallow = true
+[submodule "rocksdb"]
+	path = rocksdb
+	url = https://github.com/xrp-project/rocksdb.git
+	shallow = true
+[submodule "My-YCSB"]
+	path = My-YCSB
+	url = https://github.com/xrp-project/My-YCSB.git
+	shallow = true

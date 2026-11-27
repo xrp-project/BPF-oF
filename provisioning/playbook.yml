@@ -1,0 +1,144 @@
+# Provisions both nodes of a BPF-oF CloudLab experiment: installs the BPF-oF
+# kernel, kernel tools, RocksDB and My-YCSB from the pinned submodules of this
+# repo. Run from the root of a BPF-oF checkout:
+#
+#   ansible-playbook -i provisioning/inventory.ini provisioning/playbook.yml
+#
+# The kernel build takes about an hour per node.
+- name: Provision a BPF-oF CloudLab node
+  hosts: all
+  become: true
+  vars:
+    bpfof_user: "{{ ansible_user }}"
+    bpfof_repo: https://github.com/xrp-project/BPF-oF.git
+    bpfof_version: main
+    bpfof_dir: /mydata/BPF-oF
+    irqstat_version: 4cd68545e5584d130fed398448dcd43bf7025267
+
+  tasks:
+
+  - name: Install dependencies
+    ansible.builtin.apt:
+      update_cache: true
+      pkg:
+        # Needed by Ansible to run tasks as an unprivileged become_user
+        - acl
+        - ca-certificates
+        - curl
+        - wget
+        - git
+        - make
+        - cmake
+        - rsync
+        - fio
+        - numactl
+        - sysstat
+        - ethtool
+        - nvme-cli
+        - python3
+        - python3-pip
+        - python3-apt
+        - python3-git
+        - python3-requests
+        - python3-psutil
+        - python3-ruamel.yaml
+        - libyaml-cpp-dev
+        # BPF toolchain
+        - clang
+        - llvm
+        - gcc-multilib
+        - libtool
+        - libelf-dev
+        - libdwarf-dev
+        - libdw1
+        - libdw-dev
+
+  - name: Copy vendored Python packages
+    ansible.builtin.copy:
+      src: ../python/
+      dest: /opt/bpfof-python/
+
+  - name: Install Python packages
+    ansible.builtin.pip:
+      name:
+        - /opt/bpfof-python/yanniszark_common
+        - fabric==3.2.2
+
+  - name: Install irqstat
+    ansible.builtin.get_url:
+      url: "https://raw.githubusercontent.com/lanceshelton/irqstat/{{ irqstat_version }}/irqstat"
+      dest: /usr/sbin/irqstat
+      mode: "0755"
+
+  - name: Create data drive
+    ansible.builtin.script: scripts/ensure_data_dir.py --autodetect-disk
+
+  - name: Change data drive ownership
+    ansible.builtin.file:
+      path: /mydata
+      owner: "{{ bpfof_user }}"
+      state: directory
+
+  - name: Clone BPF-oF
+    become_user: "{{ bpfof_user }}"
+    ansible.builtin.command:
+      cmd: git clone --depth 1 --branch {{ bpfof_version }} {{ bpfof_repo }} {{ bpfof_dir }}
+      creates: "{{ bpfof_dir }}"
+
+  - name: Check out the pinned submodules
+    become_user: "{{ bpfof_user }}"
+    ansible.builtin.command:
+      cmd: git submodule update --init --depth 1
+      chdir: "{{ bpfof_dir }}"
+
+  # The testing scripts expect the original /mydata layout.
+  - name: Create kernel source parent directory
+    become_user: "{{ bpfof_user }}"
+    ansible.builtin.file:
+      path: /mydata/linux
+      state: directory
+
+  - name: Link submodules into /mydata
+    become_user: "{{ bpfof_user }}"
+    ansible.builtin.file:
+      src: "{{ bpfof_dir }}/{{ item.src }}"
+      dest: "{{ item.dest }}"
+      state: link
+    loop:
+      - { src: linux, dest: /mydata/linux/linux }
+      - { src: rocksdb, dest: /mydata/rocksdb }
+      - { src: My-YCSB, dest: /mydata/My-YCSB }
+
+  - name: Install BPF-oF kernel
+    become_user: "{{ bpfof_user }}"
+    ansible.builtin.script: scripts/build_install_kernel.py -kv HEAD --no-fetch --remove-previous-if-contains=xrp
+    tags: install_kernel
+
+  - name: Reboot into new kernel
+    ansible.builtin.reboot:
+      reboot_timeout: 3600
+    tags: install_kernel
+
+  - name: Install kernel tools
+    become_user: "{{ bpfof_user }}"
+    ansible.builtin.script: scripts/build_install_kernel.py -kv HEAD --no-fetch --install-kernel-tools
+    tags: install_kernel
+
+  - name: Add usr/lib shared libraries
+    ansible.builtin.copy:
+      content: |
+        /usr/local/lib64
+      dest: /etc/ld.so.conf.d/usrlocallib64.conf
+    tags: install_kernel
+
+  - name: Run ldconfig
+    ansible.builtin.shell: ldconfig
+    tags: install_kernel
+
+  - name: Install RocksDB
+    become_user: "{{ bpfof_user }}"
+    ansible.builtin.script: scripts/build_install_rocksdb.py --repo-path /mydata/rocksdb --repo-url https://github.com/xrp-project/rocksdb.git --version HEAD
+
+  - name: Install My-YCSB
+    become_user: "{{ bpfof_user }}"
+    ansible.builtin.script: scripts/build_install_myycsb.py --repo-path /mydata/My-YCSB --repo-url https://github.com/xrp-project/My-YCSB.git --version HEAD

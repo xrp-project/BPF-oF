@@ -127,23 +127,26 @@ def get_xrp_metadata_and_testing_dirs():
     cwd_testing = get_script_dir()
     assert os.path.basename(cwd_testing) == "testing", "Script must be run from testing directory"
     cwd = os.path.dirname(cwd_testing)
-    assert os.path.basename(cwd) == "xrp-metadata", "Script must be run from xrp-metadata/testing directory"
+    assert os.path.basename(cwd) == "bpfof-kernel-modules", "Script must be run from bpfof-kernel-modules/testing directory"
     return cwd, cwd_testing
 
 
 def setup_rdma_roce():
-    cmd = ["sudo",
-           os.path.expanduser("~/xrp-metadata/testing/setup_rdma_roce.py")]
+    _, cwd_testing = get_xrp_metadata_and_testing_dirs()
+    cmd = ["sudo", os.path.join(cwd_testing, "setup_rdma_roce.py")]
     run(cmd)
 
 
-def setup_host(disk: str, target_ip: str, transport: str, sync_dir: str):
+def setup_host(disk: str, target_ip: str, transport: str, sync_dir: str,
+               load_bpfof_module=True):
     cwd, cwd_testing = get_xrp_metadata_and_testing_dirs()
     run(["sudo", "python3", "./setup_host.py",
         "--target-ip", target_ip, "--transport", transport],
         cwd=cwd_testing)
     run(["sudo", "mkdir", "-p", "/nvme"])
     run(["sudo", "mount", disk, "/nvme"])
+    if not load_bpfof_module:
+        return
     with suppress(Exception):
         run(["sudo", "rmmod", "xrp_metadata_host"], cwd=cwd)
     run(["make"], cwd=cwd)
@@ -169,28 +172,12 @@ def setup_rocksdb_databases(disk: str):
         run(["sudo", "umount", "/nvme"])
         return
 
-    log.info("Setting up RocksDB databases...")
-    log.info("Installing and setting up rclone...")
-    run(["sudo", "apt-get", "install", "-y", "rclone"])
-    run(["rclone", "config", "create", "b2", "b2",
-         "account", "<redacted>",
-         "key", "<redacted>"])
-    b2_to_local_paths = {
-        "rocksdb_single_init": "rocksdb",
-        "bloom_db": "rocksdb_bloom",
-    }
-
-    log.info("Syncing databases...")
-    for b2_path, local_path in b2_to_local_paths.items():
-        cmd = ["rclone", "sync",
-               "--transfers", str(os.cpu_count()),
-               "--checkers", str(os.cpu_count()),
-               os.path.join("b2:bpfof-paper", b2_path),
-               os.path.join("/nvme", local_path)]
-        run(cmd)
-    run(["rsync", "-avpl", "--delete", "/nvme/rocksdb/", "/nvme/rocksdb_temp"])
-    log.info("Syncing done. Unmounting...")
+    # The RocksDB databases are not publicly hosted. They are available from
+    # the authors on request (see the top-level README).
     run(["sudo", "umount", "/nvme"])
+    raise RuntimeError("RocksDB database not found at /nvme/rocksdb on %s."
+                       " Copy the database provided by the authors to"
+                       " /nvme/rocksdb on the target disk and re-run." % disk)
 
 
 def setup_target(disk: str, target_ip: str, transport: str, prog_path: str,
@@ -201,6 +188,10 @@ def setup_target(disk: str, target_ip: str, transport: str, prog_path: str,
     if rdma_offload:
         cmd.append("--rdma-offload")
     run(cmd, cwd=cwd_testing)
+    if rdma_offload:
+        # The NIC-offloaded baseline doesn't use BPF-oF, and its target runs
+        # the stock kernel with OFED, so skip the BPF-oF program and module.
+        return
     run(["make"], cwd=cwd_testing)
     run(["sudo", "./xrp_loader.out", prog_path, os.path.dirname(bpf_fs_path)],
         cwd=cwd_testing)
@@ -269,7 +260,10 @@ def main():
     # Host #
     ########
     if args.mode == "host":
-        setup_host(host_disk, target_ip, transport, sync_dir)
+        # The host module connects to the target module, which the
+        # NIC-offloaded baseline doesn't load.
+        setup_host(host_disk, target_ip, transport, sync_dir,
+                   load_bpfof_module=not args.rdma_offload)
         if args.environment in ["cloudlab-nvmeof-bench",
                                 "cloudlab-optane-plus-client"]:
             if transport == "tcp":

@@ -146,9 +146,9 @@ def fix_target(hostname: str, disk_path: str, db="rocksdb") -> None:
 def start_host_benchmark(hostname: str, bench_type="tcp_ssd",
                          bench_script=None,
                          rdma_offload=False) -> Popen:
-    phd_repo_path = "/mydata/phd"
-    testing_dir = os.path.join(phd_repo_path,
-                               "projects/nvmeof-xrp/src/xrp-metadata/testing")
+    bpfof_repo_path = "/mydata/BPF-oF"
+    testing_dir = os.path.join(bpfof_repo_path,
+                               "bpfof-kernel-modules/testing")
     if bench_script:
         bench_script = os.path.join(testing_dir, bench_script)
     elif bench_type == "tcp_ssd":
@@ -169,9 +169,9 @@ def start_host_benchmark(hostname: str, bench_type="tcp_ssd",
 
 def setup_host(hostname: str, cloudlab_profile: str, transport: str,
                rdma_offload=False, rdma_offload_machines=False) -> None:
-    phd_repo_path = "/mydata/phd"
-    testing_dir = os.path.join(phd_repo_path,
-                               "projects/nvmeof-xrp/src/xrp-metadata/testing")
+    bpfof_repo_path = "/mydata/BPF-oF"
+    testing_dir = os.path.join(bpfof_repo_path,
+                               "bpfof-kernel-modules/testing")
     quick_start_script = os.path.join(testing_dir, "quick_start.py")
     log.info("Setting up host...")
     cmd = ["python3", quick_start_script,
@@ -189,9 +189,9 @@ def setup_host(hostname: str, cloudlab_profile: str, transport: str,
 
 def setup_target(hostname: str, cloudlab_profile: str, transport: str,
                  rdma_offload=False, rdma_offload_machines=False) -> None:
-    phd_repo_path = "/mydata/phd"
-    testing_dir = os.path.join(phd_repo_path,
-                               "projects/nvmeof-xrp/src/xrp-metadata/testing")
+    bpfof_repo_path = "/mydata/BPF-oF"
+    testing_dir = os.path.join(bpfof_repo_path,
+                               "bpfof-kernel-modules/testing")
     quick_start_script = os.path.join(testing_dir, "quick_start.py")
     log.info("Setting up target...")
     cmd = ["python3", quick_start_script,
@@ -270,13 +270,17 @@ def run_and_monitor_local(
         profile_name: str,
         bench_type: str,
         db: str,
-        target_disk: str):
+        target_disk: str,
+        bench_script: str = None,
+        rdma_offload_machines=False):
     while (True):
         log.info("Setting up machines...")
-        setup_target(target_node.address, profile_name, "local")
+        setup_target(target_node.address, profile_name, "local",
+                     rdma_offload_machines=rdma_offload_machines)
 
         log.info("Starting benchmark...")
-        bench_process = start_host_benchmark(target_node.address, bench_type)
+        bench_process = start_host_benchmark(target_node.address, bench_type,
+                                             bench_script=bench_script)
 
         log.info("Checking that the experiment is in a good state...")
         while not any(map(has_machine_crashed, [target_node.address])):
@@ -315,7 +319,9 @@ def main():
         raise ValueError("RDMA offload is only supported with RDMA transport.")
     log.info("Using DB: %s" % args.db)
     log.info("Logging in to CloudLab...")
-    username = os.environ.get("CLOUDLAB_USERNAME", "yannisz")
+    if "CLOUDLAB_USERNAME" not in os.environ:
+        raise ValueError("CLOUDLAB_USERNAME environment variable not set")
+    username = os.environ.get("CLOUDLAB_USERNAME")
     if "CLOUDLAB_PASSWORD" not in os.environ:
         raise ValueError("CLOUDLAB_PASSWORD environment variable not set")
     password = os.environ.get("CLOUDLAB_PASSWORD")
@@ -384,7 +390,9 @@ def main():
     else:
         run_and_monitor_local(target_node, cloudlab_client, experiment_name,
                               experiment.profile_name, bench_type, args.db,
-                              target_disk)
+                              target_disk,
+                              bench_script=args.bench_script,
+                              rdma_offload_machines=args.rdma_offload_machines)
 
 
 if __name__ == "__main__":
