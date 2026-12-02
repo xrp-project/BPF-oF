@@ -18,12 +18,12 @@ bench "$TEST" \
     --sample-rate=0 \
     --threads-per-core=24
 
-# Figure 10b: indexes pinned, 5GB data cache
+# Figure 10b: indexes pinned, 1GB data cache
 bench "$TEST" \
     --disk-type=nvmeof_rdma \
     --use-bpfof=True \
     --bench-type="$WORKLOADS" \
     --pin-indexes=True \
-    --cache-size=5000000000 \
+    --cache-size=1000000000 \
     --sample-rate=100 \
     --threads-per-core=24

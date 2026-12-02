@@ -2,3 +2,7 @@
 # next to the linux submodule.
 /linux-*
 /linux_*
+
+# Local CloudLab inventory with your node hostnames.
+/provisioning/inventory.ini
+__pycache__/

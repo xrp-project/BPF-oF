@@ -3,7 +3,7 @@
 # BPF-oF/TCP, NAND SSD.
 # Machines: nvmeof-bench profile, c6525-100g.
 # Supervisor: --transport tcp
-# 28 runs, about 2.5 hours.
+# 28 runs, about 3 hours.
 source "$( dirname "${BASH_SOURCE[0]}" )/common.sh"
 
 TEST="bpfof_tcp_ssd_lat_thru.json"
@@ -19,12 +19,12 @@ bench "$TEST" \
     --sample-rate=0,1 \
     --threads-per-core="$THREAD_SWEEP"
 
-# Indexes pinned, 5GB data cache
+# Indexes pinned, 1GB data cache
 bench "$TEST" \
     --disk-type=nvmeof_tcp \
     --use-bpfof=True \
     --bench-type=uniform \
     --pin-indexes=True \
-    --cache-size=5000000000 \
+    --cache-size=1000000000 \
     --sample-rate=1,10 \
     --threads-per-core="$THREAD_SWEEP"

@@ -63,6 +63,9 @@
       name:
         - /opt/bpfof-python/yanniszark_common
         - fabric==3.2.2
+        # Newer versions break Ubuntu 20.04's pyOpenSSL, which pip itself
+        # uses, so the playbook couldn't run again.
+        - cryptography==37.0.4
 
   - name: Install irqstat
     ansible.builtin.get_url:

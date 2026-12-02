@@ -15,6 +15,6 @@ bench "$TEST" \
     --use-bpfof=True \
     --bench-type="$WORKLOADS" \
     --pin-indexes=True \
-    --cache-size=0,5000000000 \
+    --cache-size=0,1000000000 \
     --sample-rate=1 \
     --threads-per-core=24

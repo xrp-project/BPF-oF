@@ -5,7 +5,6 @@ import sys
 import logging
 
 from pathlib import Path
-from contextlib import suppress
 from yanniszark_common.cmdutils import run
 from yanniszark_common.installutils import RepoInstallerCLI
 
@@ -22,14 +21,14 @@ class MyYCSBInstallerCLI(RepoInstallerCLI):
                          "/mydata/My-YCSB", "origin/feature-rocksdb")
 
     def do_install_deps(self, repo_path: str):
-        run(["sudo", "apt-get", "install", "-y", "libyaml-cpp-dev"])
+        run(["sudo", "apt-get", "install", "-y", "libyaml-cpp-dev",
+             "libboost-iostreams-dev"])
 
     def do_build(self, repo_path: str):
         build_path = os.path.join(repo_path, "build")
         mkdir_p(build_path)
         run(["cmake", ".."], cwd=build_path)
-        with suppress(Exception):
-            run(["make", "run_rocksdb"], cwd=build_path)
+        run(["make", "run_rocksdb"], cwd=build_path)
 
     def do_install(self, repo_path: str):
         pass

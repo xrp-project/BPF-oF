@@ -18,6 +18,9 @@ def validate_repo(repo: Repo):
 
 
 def clone_or_adopt(url: str, path: str) -> Repo:
+    # Resolve symlinks first. A submodule's .git file points to its git
+    # directory relative to the submodule's real location.
+    path = os.path.realpath(path)
     if os.path.exists(path) and os.listdir(path):
         repo = Repo(path)
         found = False

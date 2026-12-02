@@ -42,6 +42,9 @@ iface1 = node_1.addInterface("interface-1")
 # Link link-0
 link_0 = request.Link("link-0")
 link_0.Site("undefined")
+# Use the 100Gbps NICs. Without a bandwidth, CloudLab may map the link to the
+# 25Gbps NICs.
+link_0.bandwidth = 100000000
 link_0.addInterface(iface1)
 link_0.addInterface(iface0)
 link_0.setNoInterSwitchLinks()

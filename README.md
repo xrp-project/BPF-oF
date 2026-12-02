@@ -14,17 +14,17 @@ The following experiments reproduce the RocksDB figures of the paper.
 | Figure 3 | `fig3_local.sh` | `nvmeof-bench`, r6525 | `--transport local --rdma-offload-machines` | 45 min |
 | Figure 3 | `fig3_tcp.sh` | `nvmeof-bench`, r6525 | `--transport tcp --rdma-offload-machines` | 40 min |
 | Figure 3 | `fig3_rdma_offload.sh` | `nvmeof-bench`, r6525 + OFED | `--transport rdma --rdma-offload --rdma-offload-machines` | 45 min |
-| Figure 9a | `fig9a_tcp_lat_thru.sh` | `nvmeof-bench`, c6525-100g | `--transport tcp` | 2.5 h |
-| Figure 9b, 9c | `fig9bc_tcp_ycsb.sh` | `nvmeof-bench`, c6525-100g | `--transport tcp` | 2.5 h |
+| Figure 9a | `fig9a_tcp_lat_thru.sh` | `nvmeof-bench`, c6525-100g | `--transport tcp` | 3 h |
+| Figure 9b, 9c | `fig9bc_tcp_ycsb.sh` | `nvmeof-bench`, c6525-100g | `--transport tcp` | 3 h |
 | Figure 10a, 10b | `fig10ab_rdma.sh` | `nvmeof-bench`, r6525 | `--transport rdma --rdma-offload-machines` | 1.5 h |
 | Figure 10a, 10b | `fig10ab_rdma_offload.sh` | `nvmeof-bench`, r6525 + OFED | `--transport rdma --rdma-offload --rdma-offload-machines` | 1.5 h |
 | Figure 10c, 10d | `fig10cd_optane.sh` | `optane-plus-client` | `--transport tcp` | 2.5 h |
-| Figure 11 | `fig11_tcp_sampling.sh` | `nvmeof-bench`, c6525-100g | `--transport tcp` | 1.5 h |
+| Figure 11 | `fig11_tcp_sampling.sh` | `nvmeof-bench`, c6525-100g | `--transport tcp` | 2 h |
 
 Each script runs the benchmarks behind one figure and writes them to a results
 file. `ae/plot.py` then plots the figures from the results files (see
-[Step 5](#step-5-plot-the-results)). Times are approximate. Every run takes
-about 5 minutes (30s warmup, 240s measurement, database reset).
+[Step 5](#step-5-plot-the-results)). Times are approximate. Most runs take
+about 6 minutes (30s warmup, 240s measurement, database reset).
 
 Notes:
 
@@ -144,26 +144,26 @@ sudo python3 setup_rdma_offload.py bpfof-kernel
 ## Step 3: Install the Dataset
 
 The experiments use a RocksDB database that is not publicly hosted. Please
-contact the authors to get it. Copy it to the target's data disk:
-
-| Configuration | Target data disk |
-| - | - |
-| TCP, NAND SSD (c6525-100g) | `/dev/nvme1n1` |
-| RDMA, NAND SSD (r6525) | `/dev/nvme0n1` |
-| TCP, Optane SSD | `/dev/nvme0n1` |
-
-Check with `lsblk` that the disk is the free NVMe SSD. Then, on the target:
+contact the authors to get it. Copy it to the target's data disk, the NVMe SSD
+that has no partitions and isn't mounted. NVMe device names can change across
+reboots, so the scripts find the data disk by its filesystem label,
+`bpfof-data`. On the target:
 
 ```sh
-DISK=/dev/nvme1n1
-# Only needed the first time, if the disk has no filesystem.
-sudo mkfs.ext4 $DISK
+# Find the free NVMe SSD.
+lsblk
+DISK=/dev/nvme0n1
+# Only needed the first time. This erases the disk.
+sudo mkfs.ext4 -L bpfof-data $DISK
 sudo mkdir -p /nvme
-sudo mount $DISK /nvme
+sudo mount /dev/disk/by-label/bpfof-data /nvme
 sudo chown $USER: /nvme
 rsync -a <dataset>/rocksdb/ /nvme/rocksdb/
 sudo umount /nvme
 ```
+
+If the disk already has an ext4 filesystem, label it with
+`sudo e2label $DISK bpfof-data` instead of formatting it.
 
 ## Step 4: Run the Experiments
 
@@ -203,7 +203,7 @@ Connect to the nodes with SSH agent forwarding (`ssh -A`). On the target,
 create the working copy of the database once:
 
 ```sh
-sudo mount <target-data-disk> /nvme
+sudo mount /dev/disk/by-label/bpfof-data /nvme
 rsync -a --delete /nvme/rocksdb/ /nvme/rocksdb_temp/
 sudo umount /nvme
 ```
@@ -255,8 +255,6 @@ paper's figures.
 
 ## Known Issues
 
-- The disk names in `quick_start.py` and the supervisor are fixed per machine
-  type (see Step 3). If `lsblk` shows a different layout, adjust them.
 - Kernel crashes can happen under load. The supervisor recovers from them
   automatically. When running manually, reboot the nodes and repeat the setup.
 - r6525 nodes sometimes hang on a reboot. If a node doesn't come back within
