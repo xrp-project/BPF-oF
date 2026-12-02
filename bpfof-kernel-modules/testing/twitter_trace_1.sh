@@ -5,9 +5,6 @@ TRANSPORT="tcp"
 DISK_TYPE="ssd"
 RESULTS_DIR="/mydata/bpfof_results"
 
-eval `ssh-agent`
-ssh-add ~/.ssh/columbia_cloudlab_id
-
 mkdir -p $RESULTS_DIR
 DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 TRACE="41"

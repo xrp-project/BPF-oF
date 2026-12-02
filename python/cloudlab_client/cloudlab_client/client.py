@@ -10,6 +10,7 @@ from typing import Any, List
 from datetime import datetime
 from selenium import webdriver
 from selenium.webdriver.common.by import By
+from selenium.common.exceptions import TimeoutException
 from selenium.webdriver.chrome.options import Options
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
@@ -104,6 +105,9 @@ class CloudlabClient(object):
         options = Options()
         if headless_mode:
             options.add_argument("--headless")  # Change to False for debugging
+        # Needed to run Chrome inside containers.
+        options.add_argument("--no-sandbox")
+        options.add_argument("--disable-dev-shm-usage")
         driver = webdriver.Chrome(options=options)
         self.driver = driver
         self.timeout = timeout
@@ -115,12 +119,24 @@ class CloudlabClient(object):
     def login(self, username: str, password: str):
         self.driver.get("https://www.cloudlab.us/login.php")
         id_input = self.driver.find_element(by=By.NAME, value="uid")
-        id_input.send_keys(username)
         password_input = self.driver.find_element(by=By.NAME, value="password")
-        password_input.send_keys(password)
+        # Set the fields directly, since send_keys can drop characters in
+        # headless Chrome.
+        for element, value in [(id_input, username),
+                               (password_input, password)]:
+            self.driver.execute_script(
+                "arguments[0].value = arguments[1];"
+                "arguments[0].dispatchEvent(new Event('input'));",
+                element, value)
         login_button = self.driver.find_element(
             by=By.ID, value="quickvm_login_modal_button")
         login_button.click()
+        try:
+            WebDriverWait(self.driver, self.timeout).until(
+                lambda driver: "login.php" not in driver.current_url)
+        except TimeoutException:
+            raise Exception("CloudLab login failed. Check the username and"
+                            " password.")
         self.username = username
 
     def experiment_list(self) -> List[CloudlabExperiment]:

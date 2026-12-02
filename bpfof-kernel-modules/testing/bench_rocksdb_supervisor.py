@@ -39,16 +39,20 @@ def parse_args():
     return parser.parse_args()
 
 
+# The target's data disk, found by filesystem label because NVMe device names
+# can change across reboots (see quick_start.py).
+DATA_DISK = "/dev/disk/by-label/bpfof-data"
+
 PROFILE_SETTINGS = {
     "optane-plus-client": {
         "host": "client-node",
         "target": "optane-node",
-        "target_disk": "/dev/nvme0n1",
+        "target_disk": DATA_DISK,
     },
     "nvmeof-bench": {
         "host": "nvmeof-host",
         "target": "nvmeof-target",
-        "target_disk": "/dev/nvme1n1",
+        "target_disk": DATA_DISK,
     }
 }
 
@@ -207,6 +211,38 @@ def setup_target(hostname: str, cloudlab_profile: str, transport: str,
     remote_check_output(hostname, cmd)
 
 
+# Exit code of ssh when the connection fails.
+SSH_ERROR = 255
+
+
+def monitor_benchmark(bench_process: Popen, hostnames: List[str]) -> None:
+    """Waits until the benchmark exits, a machine crashes or the SSH
+    connection to the host drops. The benchmark's return code is None if a
+    machine crashed and SSH_ERROR if the connection dropped. In both cases the
+    nodes must be rebooted before resuming the benchmark."""
+    while not any(map(has_machine_crashed, hostnames)):
+        return_code = bench_process.poll()
+        if return_code == SSH_ERROR:
+            # For example, the network of this machine changed. The benchmark
+            # may still be running, so it is restarted like after a crash.
+            log.warning("Lost the SSH connection to the host, restarting the"
+                        " benchmark...")
+            return
+        if return_code is not None:
+            log.info("Benchmark exited with code %s" % return_code)
+            return
+        log.debug("No machines have crashed, sleeping...")
+        time.sleep(60)
+    log.warning("A machine has crashed, fixing it...")
+
+
+def log_bench_failure(bench_process: Popen) -> None:
+    stdout, stderr = bench_process.communicate()
+    log.error("Benchmark exited with bad code!")
+    log.error("Stdout: %s" % stdout)
+    log.error("Stderr: %s" % stderr)
+
+
 def run_and_monitor_nvmeof(
         host_node: CloudlabNode,
         target_node: CloudlabNode,
@@ -235,21 +271,13 @@ def run_and_monitor_nvmeof(
                                              rdma_offload=rdma_offload)
 
         log.info("Checking that the experiment is in a good state...")
-        while not any(map(has_machine_crashed,
-                          [host_node.address, target_node.address])):
-            return_code = bench_process.poll()
-            if return_code is not None:
-                log.info("Benchmark exited with code %s" % return_code)
-                if return_code != 0:
-                    stdout, stderr = bench_process.communicate()
-                    log.error("Benchmark exited with bad code!")
-                    log.error("Stdout: %s" % stdout)
-                    log.error("Stderr: %s" % stderr)
-                    return 1
-                return
-            log.debug("No machines have crashed, sleeping...")
-            time.sleep(60)
-        log.warning("A machine has crashed, fixing it...")
+        monitor_benchmark(bench_process,
+                          [host_node.address, target_node.address])
+        if bench_process.returncode == 0:
+            return
+        if bench_process.returncode not in (None, SSH_ERROR):
+            log_bench_failure(bench_process)
+            return 1
         log.info("Rebooting experiments nodes...")
         cloudlab_client.experiment_nodes_restart(experiment_name)
 
@@ -283,20 +311,12 @@ def run_and_monitor_local(
                                              bench_script=bench_script)
 
         log.info("Checking that the experiment is in a good state...")
-        while not any(map(has_machine_crashed, [target_node.address])):
-            return_code = bench_process.poll()
-            if return_code is not None:
-                log.info("Benchmark exited with code %s" % return_code)
-                if return_code != 0:
-                    stdout, stderr = bench_process.communicate()
-                    log.error("Benchmark exited with bad code!")
-                    log.error("Stdout: %s" % stdout)
-                    log.error("Stderr: %s" % stderr)
-                    return 1
-                return
-            log.debug("No machines have crashed, sleeping...")
-            time.sleep(60)
-        log.warning("A machine has crashed, fixing it...")
+        monitor_benchmark(bench_process, [target_node.address])
+        if bench_process.returncode == 0:
+            return
+        if bench_process.returncode not in (None, SSH_ERROR):
+            log_bench_failure(bench_process)
+            return 1
         log.info("Rebooting experiments nodes...")
         cloudlab_client.experiment_nodes_restart(experiment_name)
 
@@ -367,8 +387,6 @@ def main():
     log.info("Using bench_type %s" % bench_type)
 
     target_disk = PROFILE_SETTINGS[experiment.profile_name]["target_disk"]
-    if args.rdma_offload_machines:
-        target_disk = "/dev/nvme0n1"
 
     log.info("Rebooting experiment nodes to get to a known good state...")
     cloudlab_client.experiment_nodes_restart(experiment_name)
@@ -380,19 +398,19 @@ def main():
         fix_target(target_node.address, target_disk, db=args.db)
     log.info("Starting benchmark with supervisor...")
     if args.transport != "local":
-        run_and_monitor_nvmeof(host_node, target_node, args.transport,
-                               cloudlab_client, experiment_name,
-                               experiment.profile_name, bench_type, args.db,
-                               target_disk,
-                               bench_script=args.bench_script,
-                               rdma_offload=args.rdma_offload,
-                               rdma_offload_machines=args.rdma_offload_machines)
+        return run_and_monitor_nvmeof(
+            host_node, target_node, args.transport, cloudlab_client,
+            experiment_name, experiment.profile_name, bench_type, args.db,
+            target_disk,
+            bench_script=args.bench_script,
+            rdma_offload=args.rdma_offload,
+            rdma_offload_machines=args.rdma_offload_machines)
     else:
-        run_and_monitor_local(target_node, cloudlab_client, experiment_name,
-                              experiment.profile_name, bench_type, args.db,
-                              target_disk,
-                              bench_script=args.bench_script,
-                              rdma_offload_machines=args.rdma_offload_machines)
+        return run_and_monitor_local(
+            target_node, cloudlab_client, experiment_name,
+            experiment.profile_name, bench_type, args.db, target_disk,
+            bench_script=args.bench_script,
+            rdma_offload_machines=args.rdma_offload_machines)
 
 
 if __name__ == "__main__":

@@ -271,7 +271,7 @@ def fig3b(results: Results, output: str):
 def fig9a(results: Results, output: str):
     curves = []
     for sample_rate, color in [(1, "red"), (0, "blue"), (10, "blue")]:
-        for cache_size, linestyle in [(0, "solid"), (5 * GB, "dashed")]:
+        for cache_size, linestyle in [(0, "solid"), (GB, "dashed")]:
             match = {"bench_type": "uniform", "cpus": 3,
                      "cache_size": cache_size, "sample_rate": sample_rate,
                      "pin_indexes": True}
@@ -301,7 +301,7 @@ def fig9c(results: Results, output: str):
     ycsb_bars(results, output,
               [("bpfof_tcp_ssd_ycsb.json", 1),
                ("bpfof_tcp_ssd_ycsb.json", 100)],
-              "TCP", threads_per_core=24, cache_size=5 * GB, ylimit=150000,
+              "TCP", threads_per_core=24, cache_size=GB, ylimit=150000,
               fontsize=10.5, label_fontsize=22, measurement_offset=2000,
               legend_loc="upper left")
 
@@ -318,7 +318,7 @@ def fig10b(results: Results, output: str):
     ycsb_bars(results, output,
               [("bpfof_rdma_offload_ssd_ycsb.json", 1),
                ("bpfof_rdma_ssd_ycsb.json", 100)],
-              "RDMA", threads_per_core=24, cache_size=5 * GB, ylimit=300000,
+              "RDMA", threads_per_core=24, cache_size=GB, ylimit=300000,
               measurement_offset=3500, legend_loc="upper left")
 
 
@@ -335,7 +335,7 @@ def fig10d(results: Results, output: str):
     ycsb_bars(results, output,
               [("bpfof_tcp_optane_ycsb.json", 1),
                ("bpfof_tcp_optane_ycsb.json", 100)],
-              "TCP", threads_per_core=20, cache_size=5 * GB, ylimit=200000,
+              "TCP", threads_per_core=20, cache_size=GB, ylimit=200000,
               measurement_fontsize=14, legend_fontsize=14)
 
 
@@ -350,7 +350,7 @@ def fig11(results: Results, output: str):
         values.append([
             results.value(filename,
                           {"bench_type": w, "cpus": 3, "threads_per_core": 24,
-                           "cache_size": 5 * GB, "sample_rate": sample_rate},
+                           "cache_size": GB, "sample_rate": sample_rate},
                           "throughput_avg")
             for w in WORKLOADS])
     plot_bars(output, names, values, [WORKLOAD_LABELS[w] for w in WORKLOADS],

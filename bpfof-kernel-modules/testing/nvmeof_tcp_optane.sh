@@ -6,9 +6,6 @@ TRANSPORT="tcp"
 DISK_TYPE="optane"
 RESULTS_DIR="/mydata/bpfof_results"
 
-eval `ssh-agent`
-ssh-add ~/.ssh/columbia_cloudlab_id
-
 mkdir -p $RESULTS_DIR
 
 ###############################################################################

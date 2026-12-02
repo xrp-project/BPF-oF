@@ -15,6 +15,11 @@ from subprocess import check_output, CalledProcessError, TimeoutExpired
 
 log = logging.getLogger(__name__)
 
+# The target's data disk on CloudLab, found by filesystem label because NVMe
+# device names can change across reboots.
+DATA_DISK_LABEL = "bpfof-data"
+DATA_DISK = "/dev/disk/by-label/%s" % DATA_DISK_LABEL
+
 
 def parse_args():
     parser = argparse.ArgumentParser(
@@ -238,15 +243,15 @@ def main():
         host_disk = "/dev/nvme0n1"
     elif args.environment == "cloudlab-nvmeof-bench" and args.rdma_offload_machines:
         target_ip = check_output(["getent", "hosts", "nvmeof-target"]).split()[0].decode()
-        target_disk = "/dev/nvme0n1"
+        target_disk = DATA_DISK
         host_disk = "/dev/nvme1n1"
     elif args.environment == "cloudlab-nvmeof-bench":
         target_ip = check_output(["getent", "hosts", "nvmeof-target"]).split()[0].decode()
-        target_disk = "/dev/nvme1n1"
+        target_disk = DATA_DISK
         host_disk = "/dev/nvme2n1"
     elif args.environment == "cloudlab-optane-plus-client":
         target_ip = check_output(["getent", "hosts", "optane-node"]).split()[0].decode()
-        target_disk = "/dev/nvme0n1"
+        target_disk = DATA_DISK
         host_disk = "/dev/nvme2n1"
     else:
         raise ValueError("Invalid environment: '%s'" % args.environment)
@@ -290,6 +295,11 @@ def main():
     # Target #
     ##########
     elif args.mode == "target":
+        if not os.path.exists(target_disk):
+            raise RuntimeError("Disk %s not found. Format the target's data"
+                               " disk with 'mkfs.ext4 -L %s' (see the"
+                               " README)." % (target_disk, DATA_DISK_LABEL))
+        target_disk = os.path.realpath(target_disk)
         if transport == "local" and args.application == "rocksdb":
             setup_rocksdb_databases(target_disk)
             allocate_hugepages()
